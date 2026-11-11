@@ -108,7 +108,7 @@
         }
 
         .gather-stats {
-            font-size: 80%;
+            font-size: 75%;
             color: var(--color-muted);
         }
 
@@ -211,7 +211,7 @@
                         <a th:if="${instance.gather != null}" th:href="${link.files(instance)}"
                            th:classappend="${instance.gather.hasSizeWarning()}?'gather-stats-warning'"
                            th:text="${instance.gather.stats}">1,234 files <span>10 MB</span></a>
-                        <span class="tooltip">
+                        <span class="tooltip no-wrap">
                             (<span th:text="${instance.gather.summaryText} ?: '-'">(✭5✦1)</span>)
                             <div class="hovertext">
                                 <div th:each="gatherInd: ${@worktraysController.getSummaryIndicatorsForGather(instance.gather)}">

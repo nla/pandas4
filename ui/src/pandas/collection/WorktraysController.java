@@ -267,7 +267,7 @@ public class WorktraysController {
                     .filter(Objects::nonNull)
                     .map(BotBlocker::displayName)
                     .collect(Collectors.joining(", "));
-            return botBlockers.isEmpty() ? "Blocked" : "Blocked: " + botBlockers;
+            return botBlockers.isEmpty() ? "Blocker detected" : "Blockers: " + botBlockers;
         }
 
         var fivePointSuffix = switch (ind.getIndicator()) {
