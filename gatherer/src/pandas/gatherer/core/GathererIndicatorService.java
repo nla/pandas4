@@ -135,6 +135,7 @@ public class GathererIndicatorService {
     // decrease factor: 0.9 means size decreased by 90%; 0 means no decrease.
     private float scoreDecreaseArchived(Float currentValue, Float archivedValue)  {
         if (archivedValue != null && currentValue != null) {
+            if (archivedValue == 0f) return 0f;  // guard against NaN
             return 1f - Math.min(currentValue/archivedValue, 1f);
         }
         throw new IllegalArgumentException("can't calculate decrease - value is null");
@@ -142,6 +143,7 @@ public class GathererIndicatorService {
 
     private float scoreDecreaseArchived(Long currentValue, Long archivedValue)  {
         if (archivedValue != null && currentValue != null) {
+            if (archivedValue == 0L) return 0f;  // guard against NaN
             return 1f - Math.min((float)currentValue/archivedValue, 1f);
         }
         throw new IllegalArgumentException("can't calculate decrease - value is null");
@@ -151,13 +153,14 @@ public class GathererIndicatorService {
     private float scoreDecreased(GatherIndicator.IndicatorType indicatorType, Instance instance, Instance archived) {
         GatherIndicator archivedIndicator = archived.getGather().getIndicatorFor(indicatorType);
         GatherIndicator instanceIndicator = instance.getGather().getIndicatorFor(indicatorType);
-        return scoreDecreaseArchived(archivedIndicator.getValue(), instanceIndicator.getValue());
+        return scoreDecreaseArchived(instanceIndicator.getValue(), archivedIndicator.getValue());
     }
 
     // change factor: 0.1 means instance within 10% of archived, max 100%.
     private float scoreChange(Long currentValue, Long archivedValue) {
         if (archivedValue != null && currentValue != null) {
-            return Math.min(Math.abs((float)(currentValue-archivedValue)/archivedValue), 1);
+            if (archivedValue == 0L) return currentValue == 0L ? 0f : 1f;  // guard against NaN
+            return (float) Math.min(Math.abs((double) currentValue - archivedValue) / archivedValue, 1d);
         }
         throw new IllegalArgumentException("can't calculate change - value is null");
     }
