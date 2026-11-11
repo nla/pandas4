@@ -85,7 +85,7 @@ public class Discovery {
     @JsonIgnore
     private User lastModifiedBy;
 
-    @ManyToOne
+    @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "TITLE_ID")
     private Title title;
 
