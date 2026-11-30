@@ -27,12 +27,53 @@
         </ol>
     </nav>
 
+    <p th:if="${info}" th:text="${info}" class="alert alert-info"></p>
+    <p th:if="${danger}" th:text="${danger}" class="alert alert-error"></p>
+
     <table class="details-table">
         <tr th:if="${user.email != null}"><th>Email:</th><td><a th:href="${'mailto:' + user.email}" th:text="${user.email}"></a></td></tr>
         <tr th:if="${user.phone != null}"><th>Phone:</th><td th:text="${user.phone}"></td></tr>
         <tr><th>Role:</th><td><span th:text="${user.role.title}"></span><span th:unless="${user.active}" style="color: var(--color-muted)"> (account disabled)</span></td></tr>
         <tr th:if="${user.auditCreateDate != null}"><th>Created:</th><td th:text="${user.auditCreateDate}"></td></tr>
     </table>
+
+    <section th:if="${passkeyUiAvailable}" sec:authorize="hasPermission(#vars.user, 'edit')">
+        <h4>Keycloak Passkeys</h4>
+        <p th:if="${passkeyError}" th:text="${passkeyError}" class="alert alert-error"></p>
+        <th:block th:if="${passkeys != null}">
+            <p th:if="${passkeys.isEmpty()}">This user hasn't registered any passkeys.</p>
+            <p th:unless="${passkeys.isEmpty()}">The following passkeys are registered for this user:</p>
+            <form th:if="${!passkeys.isEmpty()}" method="post" id="removePasskeysForm" class="passkey-list"
+                  th:action="@{/users/{userid}/passkeys/remove(userid=${user.userid})}">
+                <div th:each="passkey : ${passkeys}">
+                    <label>
+                        <input type="checkbox" name="credentialId" th:value="${passkey.id}" onchange="updatePasskeySelection()">
+                        <span th:text="${passkey.label == null or passkey.label.isBlank() ? 'Unnamed passkey' : passkey.label}"></span>
+                    </label>
+                </div>
+            </form>
+        </th:block>
+        <div class="passkey-delete-action" th:if="${passkeys != null and !passkeys.isEmpty()}">
+            <button type="submit" id="deleteSelectedPasskeys"
+                    form="removePasskeysForm" class="btn btn-danger"><i class="icon delete"></i>Delete selected</button>
+        </div>
+        <p>
+            <button type="submit" form="registerPasskeyForm" class="btn btn-secondary" th:disabled="${!user.active}"
+                    th:title="${!user.active ? 'Cannot send a registration email to a disabled user' : null}">Send passkey registration email</button>
+        </p>
+        <form method="post" id="registerPasskeyForm" th:action="@{|/users/${user.userid}/passkeys/register|}"></form>
+        <script th:if="${passkeys != null and !passkeys.isEmpty()}">
+            function countSelectedPasskeys() {
+                return document.querySelectorAll('#removePasskeysForm input[name="credentialId"]:checked').length;
+            }
+
+            function updatePasskeySelection() {
+                document.getElementById('deleteSelectedPasskeys').disabled = countSelectedPasskeys() === 0;
+            }
+
+            updatePasskeySelection();
+        </script>
+    </section>
 
     <h4>Titles (<span th:text="${titleCount}"></span>)</h4>
     <div th:each="title: ${titles}">
