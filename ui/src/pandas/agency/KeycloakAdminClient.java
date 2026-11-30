@@ -8,6 +8,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.oauth2.client.AuthorizedClientServiceOAuth2AuthorizedClientManager;
@@ -16,7 +17,9 @@ import org.springframework.security.oauth2.client.OAuth2AuthorizeRequest;
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClientManager;
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
 import org.springframework.stereotype.Service;
+import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.server.ResponseStatusException;
 import pandas.core.Privileges;
 
 import java.util.LinkedHashSet;
@@ -37,12 +40,20 @@ public class KeycloakAdminClient {
     private final OAuth2AuthorizedClientManager oauth2ClientManager;
     private final boolean saveUsersToKeycloak;
 
+    @Autowired
     public KeycloakAdminClient(@Value("${OIDC_ADMIN_URL}") String baseUrl,
                                @Value("${SAVE_USERS_TO_KEYCLOAK:false}") boolean saveUsersToKeycloak,
-                               @Autowired ClientRegistrationRepository clientRegistrationRepository) {
-        this.oauth2ClientManager = new AuthorizedClientServiceOAuth2AuthorizedClientManager(clientRegistrationRepository,
-                new InMemoryOAuth2AuthorizedClientService(clientRegistrationRepository));
-        this.restClient = RestClient.builder()
+                               ClientRegistrationRepository clientRegistrationRepository) {
+        this(baseUrl, saveUsersToKeycloak,
+                new AuthorizedClientServiceOAuth2AuthorizedClientManager(clientRegistrationRepository,
+                        new InMemoryOAuth2AuthorizedClientService(clientRegistrationRepository)),
+                RestClient.builder());
+    }
+
+    KeycloakAdminClient(String baseUrl, boolean saveUsersToKeycloak,
+                        OAuth2AuthorizedClientManager oauth2ClientManager, RestClient.Builder restClientBuilder) {
+        this.oauth2ClientManager = oauth2ClientManager;
+        this.restClient = restClientBuilder
                 .baseUrl(baseUrl)
                 .requestInitializer(request -> {
                     request.getHeaders().setBearerAuth(obtainAccessToken());
@@ -159,6 +170,22 @@ public class KeycloakAdminClient {
         saveUser(user, null);
     }
 
+    /** Creates a new Keycloak account without updating an existing account on a username collision. */
+    public void createNewUser(User user) {
+        if (!saveUsersToKeycloak) throw new IllegalStateException("Keycloak user creation is not enabled");
+        if (getUserByUsername(user.getUserid()) != null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Username already exists in Keycloak");
+        }
+
+        String userId;
+        try {
+            userId = createUser(KeycloakUser.from(user, null));
+        } catch (HttpClientErrorException.Conflict e) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Username or email already exists in Keycloak", e);
+        }
+        updateUserCredentialsAndRole(user, userId);
+    }
+
     public void saveUser(User user, List<KeycloakCredential> credentials) {
         if (!saveUsersToKeycloak) {
             // legacy: reset password only until we unlink the pandas keycloak plugin
@@ -178,6 +205,10 @@ public class KeycloakAdminClient {
             updateUser(userId, updatedUser);
         }
 
+        updateUserCredentialsAndRole(user, userId);
+    }
+
+    private void updateUserCredentialsAndRole(User user, String userId) {
         // reset password if needed
         if (user.getPassword() != null) {
             resetPasswordForUserId(userId, user.getPassword());

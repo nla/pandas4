@@ -18,7 +18,7 @@
     <form method=post class=form th:object="${form}" id=editForm th:action="@{''}">
         <fieldset>
             <div>
-                <label>Username <input th:field="*{userid}" required></label>
+                <label>Username <input th:field="*{userid}" th:readonly="${user != null and keycloakUserManagement}" required></label>
                 <label style="align-self: center" th:unless="${editingSelf}">
                     <br><input type=checkbox th:field="*{disabled}"> Account disabled
                 </label>

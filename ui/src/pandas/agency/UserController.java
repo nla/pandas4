@@ -27,6 +27,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
+import static pandas.core.Utils.trimToNull;
+
 @Controller
 public class UserController {
     private final Logger log = LoggerFactory.getLogger(UserController.class);
@@ -81,7 +83,9 @@ public class UserController {
     @PreAuthorize("hasPermission(#agency, 'create-user')")
     public String create(@Valid UserEditForm form, @RequestParam("agency") Agency agency, Authentication authentication) {
         User user = new User(agency);
-        if (userRepository.findByUserid(form.userid()).isPresent()) {
+        String userid = keycloakAdminClient != null && keycloakAdminClient.isSavingUsersToKeycloak()
+                ? trimToNull(form.userid()) : form.userid();
+        if (userRepository.findByUserid(userid).isPresent()) {
             throw new IllegalArgumentException("User already exists");
         }
         return save(form, authentication, user);
@@ -97,6 +101,7 @@ public class UserController {
         boolean editingSelf = user.equals(userService.getCurrentUser());
         model.addAttribute("editingSelf", editingSelf);
         model.addAttribute("changePasswordViaOpenid", editingSelf && userService.loggedInViaOpenid());
+        model.addAttribute("keycloakUserManagement", keycloakAdminClient != null && keycloakAdminClient.isSavingUsersToKeycloak());
         return "UserEdit";
     }
 
@@ -104,6 +109,10 @@ public class UserController {
     @PreAuthorize("hasPermission(#userid, 'User', 'edit')")
     public String update(@PathVariable("userid") String userid, @Valid UserEditForm form, Authentication authentication) {
         User user = userRepository.findByUserid(userid).orElseThrow(NotFoundException::new);
+        if (keycloakAdminClient != null && keycloakAdminClient.isSavingUsersToKeycloak()
+                && !Objects.equals(user.getUserid(), trimToNull(form.userid()))) {
+            throw new AccessDeniedException("Usernames cannot be changed while users are saved to Keycloak");
+        }
         return save(form, authentication, user);
     }
 
@@ -163,6 +172,7 @@ public class UserController {
                 !authentication.getAuthorities().contains(Privileges.EDIT_ALL_USERS)) {
             throw new AccessDeniedException("not allowed to change agency");
         }
+        boolean newUser = user.getId() == null;
         boolean editingSelf = user.equals(userService.getCurrentUser());
         form.applyTo(user, editingSelf);
 
@@ -175,7 +185,11 @@ public class UserController {
                 userRepository.save(user);
             }
 
-            keycloakAdminClient.saveUser(user);
+            if (newUser && keycloakAdminClient.isSavingUsersToKeycloak()) {
+                keycloakAdminClient.createNewUser(user);
+            } else {
+                keycloakAdminClient.saveUser(user);
+            }
             user.setPassword(null); // password is stored in Keycloak so don't save it to PANDAS DB
         }
 
