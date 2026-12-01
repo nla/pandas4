@@ -8,6 +8,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.oauth2.client.AuthorizedClientServiceOAuth2AuthorizedClientManager;
@@ -16,11 +17,15 @@ import org.springframework.security.oauth2.client.OAuth2AuthorizeRequest;
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClientManager;
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
 import org.springframework.stereotype.Service;
+import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.server.ResponseStatusException;
 import pandas.core.Privileges;
 
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.stream.Collectors;
 
 /**
  * Client for the Keycloak Admin REST API.
@@ -35,12 +40,20 @@ public class KeycloakAdminClient {
     private final OAuth2AuthorizedClientManager oauth2ClientManager;
     private final boolean saveUsersToKeycloak;
 
+    @Autowired
     public KeycloakAdminClient(@Value("${OIDC_ADMIN_URL}") String baseUrl,
                                @Value("${SAVE_USERS_TO_KEYCLOAK:false}") boolean saveUsersToKeycloak,
-                               @Autowired ClientRegistrationRepository clientRegistrationRepository) {
-        this.oauth2ClientManager = new AuthorizedClientServiceOAuth2AuthorizedClientManager(clientRegistrationRepository,
-                new InMemoryOAuth2AuthorizedClientService(clientRegistrationRepository));
-        this.restClient = RestClient.builder()
+                               ClientRegistrationRepository clientRegistrationRepository) {
+        this(baseUrl, saveUsersToKeycloak,
+                new AuthorizedClientServiceOAuth2AuthorizedClientManager(clientRegistrationRepository,
+                        new InMemoryOAuth2AuthorizedClientService(clientRegistrationRepository)),
+                RestClient.builder());
+    }
+
+    KeycloakAdminClient(String baseUrl, boolean saveUsersToKeycloak,
+                        OAuth2AuthorizedClientManager oauth2ClientManager, RestClient.Builder restClientBuilder) {
+        this.oauth2ClientManager = oauth2ClientManager;
+        this.restClient = restClientBuilder
                 .baseUrl(baseUrl)
                 .requestInitializer(request -> {
                     request.getHeaders().setBearerAuth(obtainAccessToken());
@@ -64,10 +77,10 @@ public class KeycloakAdminClient {
                 .retrieve()
                 .body(new ParameterizedTypeReference<List<KeycloakUser>>() {
                 });
+        if (users == null) throw new IllegalStateException("Missing response body (user search)");
         users.removeIf(user -> !user.username().equals(username));
-        if (users == null) throw new RuntimeException("Missing response body");
         if (users.isEmpty()) return null;
-        if (users.size() > 1) throw new RuntimeException("Duplicate users for username: " + username);
+        if (users.size() > 1) throw new IllegalStateException("Duplicate users for username: " + username);
         return users.get(0);
     }
 
@@ -85,8 +98,92 @@ public class KeycloakAdminClient {
                 .toBodilessEntity();
     }
 
+    public void sendPasskeyRegistrationEmail(String username) {
+        String userId = requireUserId(username);
+        restClient.put().uri("/users/{user-id}/execute-actions-email?lifespan=172800", userId)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(List.of("webauthn-register-passwordless"))
+                .retrieve()
+                .toBodilessEntity();
+    }
+
+    public List<Passkey> getPasskeys(String username) {
+        return getPasskeysForUserId(requireUserId(username));
+    }
+
+    private List<Passkey> getPasskeysForUserId(String userId) {
+        var credentials = restClient.get().uri("/users/{user-id}/credentials", userId)
+                .retrieve().body(new ParameterizedTypeReference<List<KeycloakCredential>>() {});
+        if (credentials == null) throw new IllegalStateException("Missing credentials response from Keycloak");
+        return credentials.stream()
+                .filter(credential -> "webauthn-passwordless".equals(credential.type()))
+                .map(credential -> new Passkey(credential.id(), credential.userLabel()))
+                .toList();
+    }
+
+    public int removePasskeys(String username, List<String> credentialIds) {
+        if (credentialIds == null || credentialIds.isEmpty()) {
+            throw new IllegalArgumentException("No passkeys selected");
+        }
+        String userId = requireUserId(username);
+        var selectedIds = new LinkedHashSet<>(credentialIds);
+        var availableIds = getPasskeysForUserId(userId).stream().map(Passkey::id).collect(Collectors.toSet());
+        if (selectedIds.stream().anyMatch(id -> id == null || id.isBlank() || !availableIds.contains(id))) {
+            throw new IllegalArgumentException("A selected passkey was not found");
+        }
+
+        int removed = 0;
+        for (String credentialId : selectedIds) {
+            try {
+                restClient.delete().uri("/users/{user-id}/credentials/{credential-id}", userId, credentialId)
+                        .retrieve().toBodilessEntity();
+                removed++;
+            } catch (RuntimeException e) {
+                throw new PasskeyRemovalException(removed, e);
+            }
+        }
+        return removed;
+    }
+
+    public record Passkey(String id, String label) {}
+
+    public static class PasskeyRemovalException extends RuntimeException {
+        private final int removedCount;
+
+        public PasskeyRemovalException(int removedCount, Throwable cause) {
+            super("Could not remove all selected passkeys", cause);
+            this.removedCount = removedCount;
+        }
+
+        public int getRemovedCount() {
+            return removedCount;
+        }
+    }
+
+    private String requireUserId(String username) {
+        var user = getUserByUsername(username);
+        if (user == null) throw new IllegalStateException("User not found in Keycloak: " + username);
+        return user.id();
+    }
+
     public void saveUser(User user) {
         saveUser(user, null);
+    }
+
+    /** Creates a new Keycloak account without updating an existing account on a username collision. */
+    public void createNewUser(User user) {
+        if (!saveUsersToKeycloak) throw new IllegalStateException("Keycloak user creation is not enabled");
+        if (getUserByUsername(user.getUserid()) != null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Username already exists in Keycloak");
+        }
+
+        String userId;
+        try {
+            userId = createUser(KeycloakUser.from(user, null));
+        } catch (HttpClientErrorException.Conflict e) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Username or email already exists in Keycloak", e);
+        }
+        updateUserCredentialsAndRole(user, userId);
     }
 
     public void saveUser(User user, List<KeycloakCredential> credentials) {
@@ -108,6 +205,10 @@ public class KeycloakAdminClient {
             updateUser(userId, updatedUser);
         }
 
+        updateUserCredentialsAndRole(user, userId);
+    }
+
+    private void updateUserCredentialsAndRole(User user, String userId) {
         // reset password if needed
         if (user.getPassword() != null) {
             resetPasswordForUserId(userId, user.getPassword());

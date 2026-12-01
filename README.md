@@ -140,3 +140,6 @@ Then set OIDC_ADMIN_URL to the save value as OIDC_URL in the PANDAS UI environme
 
     OIDC_ADMIN_URL=http://keycloak.example/auth/realms/pandas
     SAVE_USER_TO_KEYCLOAK=true
+
+When Keycloak user management is configured, passkey controls are shown by default. Set
+`HIDE_PASSKEY_UI=true` in the PANDAS UI environment to hide them.

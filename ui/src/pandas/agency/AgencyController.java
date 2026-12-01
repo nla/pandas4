@@ -44,7 +44,7 @@ public class AgencyController {
     public ResponseEntity<byte[]> logo(@PathVariable("agencyId") Agency agency) {
         byte[] logo = agency.getLogo();
         MediaType type = MediaType.APPLICATION_OCTET_STREAM;
-        if (logo.length > 0) {
+        if (logo != null && logo.length > 0) {
             if (logo[0] == (byte)0x89) {
                 type = MediaType.IMAGE_PNG;
             } else if (logo[0] == 'G') {

@@ -52,6 +52,7 @@ public class Utils {
     }
 
     public static String trimToNull(String str) {
+        if (str == null) return null;
         str = str.trim();
         return str.isEmpty() ? null : str;
     }
