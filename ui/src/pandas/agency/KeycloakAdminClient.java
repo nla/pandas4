@@ -72,13 +72,14 @@ public class KeycloakAdminClient {
 
     private KeycloakUser getUserByUsername(String username) {
         // The username= query param seems to be broken in our current version of Keycloak (or with federated accounts)
-        // so we have to do a general search= instead and then filter the results for username matches.
-        var users = restClient.get().uri("/users?search={username}&exact=true&briefRepresentation=true", username)
+        // so we have to do a general search= instead and then filter for the normalized username.
+        String normalizedUsername = username.toLowerCase(Locale.ROOT);
+        var users = restClient.get().uri("/users?search={username}&exact=true&briefRepresentation=true", normalizedUsername)
                 .retrieve()
                 .body(new ParameterizedTypeReference<List<KeycloakUser>>() {
                 });
         if (users == null) throw new IllegalStateException("Missing response body (user search)");
-        users.removeIf(user -> !user.username().equals(username));
+        users.removeIf(user -> !normalizedUsername.equals(user.username()));
         if (users.isEmpty()) return null;
         if (users.size() > 1) throw new IllegalStateException("Duplicate users for username: " + username);
         return users.get(0);

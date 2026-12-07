@@ -24,6 +24,7 @@ import pandas.core.Role;
 
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 
@@ -83,11 +84,11 @@ public class UserController {
     @PreAuthorize("hasPermission(#agency, 'create-user')")
     public String create(@Valid UserEditForm form, @RequestParam("agency") Agency agency, Authentication authentication) {
         User user = new User(agency);
-        String userid = keycloakAdminClient != null && keycloakAdminClient.isSavingUsersToKeycloak()
-                ? trimToNull(form.userid()) : form.userid();
-        if (userRepository.findByUserid(userid).isPresent()) {
+        String userid = trimToNull(form.userid()).toLowerCase(Locale.ROOT);
+        if (userRepository.findByUseridIgnoreCase(userid).isPresent()) {
             throw new IllegalArgumentException("User already exists");
         }
+        form = form.withUserid(userid);
         return save(form, authentication, user);
     }
 
