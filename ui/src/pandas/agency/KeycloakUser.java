@@ -2,6 +2,7 @@ package pandas.agency;
 
 import java.util.Map;
 import java.util.List;
+import java.util.Locale;
 
 record KeycloakUser(
         String id,
@@ -17,7 +18,7 @@ record KeycloakUser(
         Map<String, String> attributes = Map.of("agencyId", Long.toString(user.getAgency().getId()),
                 "accessLevel", user.getRole().getType());
         return new KeycloakUser(null,
-                user.getUserid(),
+                user.getUserid().toLowerCase(Locale.ROOT),
                 user.getNameGiven(),
                 user.getNameFamily(),
                 user.getEmail(),

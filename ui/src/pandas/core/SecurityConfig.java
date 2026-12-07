@@ -187,7 +187,7 @@ public class SecurityConfig {
             if (!provider.equals("shire") && !provider.equals("oidc")) {
                 throw new OAuth2AuthenticationException("Account auto-linking only enabled for 'oidc' and 'shire' providers");
             }
-            User user = userRepository.findByUserid(userid).orElse(null);
+            User user = userRepository.findByUseridIgnoreCase(userid).orElse(null);
             LinkedAccount existing = linkedAccountRepository.findByUserAndProvider(user, provider);
             if (existing != null) {
                 throw new OAuth2AuthenticationException(new OAuth2Error("username_linked_to_different_account"),

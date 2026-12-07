@@ -14,6 +14,8 @@ public interface UserRepository extends CrudRepository<User, Long> {
 
     Optional<User> findByUserid(String userid);
 
+    Optional<User> findByUseridIgnoreCase(String userid);
+
     @Query("select count(u) from User u where u.active = true")
     long countActive();
 

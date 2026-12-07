@@ -26,6 +26,11 @@ public record UserEditForm(
                 user.getPrefersStickyFilters());
     }
 
+    public UserEditForm withUserid(String userid) {
+        return new UserEditForm(userid, disabled, nameGiven, nameFamily, email, phone, mobilePhone, agency, roleType,
+                newPassword, confirmPassword, prefersStickyFilters);
+    }
+
     public void applyTo(User user, boolean editingSelf) {
         user.setUserid(trimToNull(userid));
         if (disabled != null && !editingSelf) {
