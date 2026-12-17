@@ -270,7 +270,7 @@
                         <img src="#" th:src="@{|/instances/${instance.id}/thumbnail|}" alt="">
                         <div th:text="${instanceDateFormat.format(instance.date)}"></div>
                         <div class="size"
-                             th:text="${instance.gather == null || instance.gather.size == null ? '' : T(org.apache.commons.io.FileUtils).byteCountToDisplaySize(instance.gather.size)}"></div>
+                             th:text="${instance.gather == null || instance.gather.size == null ? '' : @format.bytes(instance.gather.size)}"></div>
                         <div class="state" th:if="${instance.state.name != 'archived'}"
                              th:text="${instance.state.name}"></div>
                     </a>
