@@ -121,7 +121,7 @@
                 <li class="active">
                     <span th:text="${#numbers.formatInteger(results.getTotalElements(), 0, 'COMMA')}">16</span> files
                     (<span
-                        th:text="${T(org.apache.commons.io.FileUtils).byteCountToDisplaySize(results.totalBytes())}">16 MB</span>)
+                        th:text="${@format.bytes(results.totalBytes())}">16 MB</span>)
                 </li>
             </ol>
             <div class="under-breadcrumbs">
@@ -158,7 +158,7 @@
                            th:text="${@dateFormats.timeWithSeconds.format(result.date())}">2022-03-29T07:52:44Z</a></td>
                     <td th:text="${result.status()}">200</td>
                     <td style="white-space: nowrap; text-align: right"
-                        th:text="${T(org.apache.commons.io.FileUtils).byteCountToDisplaySize(result.size()).replace(' bytes', ' B')}">
+                        th:text="${@format.bytes(result.size()).replace(' bytes', ' B')}">
                         12345
                     </td>
                     <td th:text="${result.method()}"></td>

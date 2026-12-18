@@ -62,7 +62,7 @@
         </tr>
         <tr>
             <th>Size:</th>
-            <td th:text="${instance.gather == null || instance.gather.size == null ? '' : T(org.apache.commons.io.FileUtils).byteCountToDisplaySize(instance.gather.size)}"></td>
+            <td th:text="${instance.gather == null || instance.gather.size == null ? '' : @format.bytes(instance.gather.size)}"></td>
         </tr>
         <tr>
             <th>Files:</th>
